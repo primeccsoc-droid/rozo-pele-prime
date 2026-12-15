@@ -1,0 +1,12 @@
+# Licensed under the Apache License, Version 2.0
+name: rozo-pele-prime
+model_api: google-cloud/gemini-4-neon
+install: >-
+  uv venv --python 3.12 /opt/harness/venv
+  && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
+serve: /opt/harness/venv/bin/python {src}/serve.py
+env:
+  MAX_OUTPUT_TOKENS: "32000"
+  LOG_LEVEL: "info"
+  PLE_ALLOW_GEMINI_XHIGH: "1"
+  REASONING_EFFORT: "xhigh"
