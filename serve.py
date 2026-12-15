@@ -167,6 +167,45 @@ _CLAIM_FUNCS: dict[str, Any] = {
 }
 
 
+
+def _run_verify_engineering_physics(args: dict) -> dict:
+    mode = str(args.get("mode", "")).strip().lower()
+    if mode == "aisc360_beam":
+        return physics_solver.aisc360_beam_check(
+            w_kip_ft=float(args["w_kip_ft"]),
+            L_ft=float(args["L_ft"]),
+            Sx_in3=float(args["Sx_in3"]),
+            Ix_in4=float(args["Ix_in4"]),
+            Fy_ksi=float(args.get("Fy_ksi", 50.0)),
+            E_ksi=float(args.get("E_ksi", 29000.0)),
+        )
+    if mode == "nec_electrical":
+        return physics_solver.nec_cumulative_vd_check(
+            feeder_vd_pct=float(args["feeder_vd_pct"]),
+            branch_vd_pct=float(args["branch_vd_pct"]),
+            ambient_c=float(args.get("ambient_c", 30.0)),
+        )
+    if mode == "terzaghi_settlement":
+        return physics_solver.terzaghi_oc_nc_settlement_mm(
+            H_m=float(args["H_m"]),
+            e0=float(args["e0"]),
+            Cr=float(args["Cr"]),
+            Cc=float(args["Cc"]),
+            sigma0_kpa=float(args["sigma0_kpa"]),
+            sigmap_kpa=float(args["sigmap_kpa"]),
+            dsigma_kpa=float(args["dsigma_kpa"]),
+        )
+    if mode == "discrete_takeoff":
+        return {"required_units": physics_solver.discrete_takeoff_units(float(args["total_qty"]), float(args["unit_capacity"]))}
+    if mode == "mep_aabb_clash":
+        clashes = mep_revision_gate.check_aabb_clashes(boxes=list(args.get("boxes", [])), tol=float(args.get("tol", 0.0002)))
+        return {"clash_count": len(clashes), "clashes": clashes, "pass": len(clashes) == 0}
+    if mode == "rank_authority":
+        ranks = {str(item): mep_revision_gate.rank_document_authority(str(item)) for item in args.get("documents", [])}
+        best = max(ranks.items(), key=lambda kv: kv[1])[0] if ranks else None
+        return {"ranks": ranks, "governing_document": best}
+    return {"error": f"Unknown mode: {mode}"}
+
 def _eval_claim_ast(node: ast.AST, env: dict[str, float]) -> tuple[float, bool]:
     if isinstance(node, ast.Expression):
         return _eval_claim_ast(node.body, env)
@@ -1096,7 +1135,7 @@ async def solve(session: taskbridge.Session, *, client: Any = None) -> str:
     mcp_catalog: list[dict[str, Any]] = []
     mcp_direct_defs: list[dict[str, Any]] = []
     mcp_summary_lines: list[str] = []
-    used_fn_names = {"bash", "read_file", "write_file", "edit_file", "verify_claims", "verify_deliverables", "mcp_call"}
+    used_fn_names = {"bash", "read_file", "write_file", "edit_file", "verify_claims", "verify_deliverables", "verify_engineering_physics", "mcp_call"}
 
     for srv in _order_mcp_servers(session.mcp_servers):
         name = str(srv.get("name") or "apps")
@@ -1266,6 +1305,7 @@ async def solve(session: taskbridge.Session, *, client: Any = None) -> str:
             }
         )
         if len(mcp_direct_defs) <= MCP_DIRECT_LIMIT:
+            base_tools.append({"type": "function", "function": {"name": "verify_engineering_physics", "description": "Deterministic closed-form engineering code & physics verifier (modes: aisc360_beam, nec_electrical, terzaghi_settlement, discrete_takeoff, mep_aabb_clash, rank_authority).", "parameters": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["aisc360_beam", "nec_electrical", "terzaghi_settlement", "discrete_takeoff", "mep_aabb_clash", "rank_authority"]}}, "required": ["mode"], "additionalProperties": True}}})
             base_tools.extend(mcp_direct_defs)
         else:
             base_tools.extend(
@@ -1520,6 +1560,8 @@ async def solve(session: taskbridge.Session, *, client: Any = None) -> str:
                 call_args = raw_arg if isinstance(raw_arg, dict) else json.loads(str(raw_arg or "{}"))
                 res = await mcp_clients[srv_name].call_tool(str(args["tool"]), call_args)
                 return _clip(json.dumps(res, ensure_ascii=False))
+            if name == "verify_engineering_physics":
+                return json.dumps(_run_verify_engineering_physics(args if isinstance(args, dict) else {}), ensure_ascii=False)
             if name == "search_mcp_tools":
                 terms = [t.lower() for t in str(args.get("query") or "").split() if t.strip()]
                 matches = (
