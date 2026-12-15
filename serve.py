@@ -1,4 +1,3 @@
-import physics_solver, mep_revision_gate
 """VeriFlow-PLE WebSocket harness entrypoint (`docs/protocol.md` v1).
 
 Pairs `taskbridge.Session` + `taskbridge.MCPClient` with:
@@ -16,6 +15,7 @@ Pairs `taskbridge.Session` + `taskbridge.MCPClient` with:
 """
 
 from __future__ import annotations
+import physics_solver, mep_revision_gate
 
 import ast
 import asyncio
