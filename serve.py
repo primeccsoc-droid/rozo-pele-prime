@@ -1,3 +1,4 @@
+import physics_solver, mep_revision_gate
 """VeriFlow-PLE WebSocket harness entrypoint (`docs/protocol.md` v1).
 
 Pairs `taskbridge.Session` + `taskbridge.MCPClient` with:
