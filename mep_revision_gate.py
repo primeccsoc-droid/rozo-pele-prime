@@ -6,13 +6,16 @@ AUTH_RANKS = {
 }
 
 def rank_document_authority(filename_or_header: str) -> int:
-    low = filename_or_header.lower()
+    norm = re.sub(r"[_\-.]+", " ", filename_or_header.lower())
     best = 15
     for k, r in AUTH_RANKS.items():
-        if re.search(rf"\b{re.escape(k)}\b", low):
+        if re.search(rf"\b{re.escape(k)}\b", norm):
             if k == "superseded":
                 return 0
             best = max(best, r)
+    rev_m = re.search(r"\brev\s*(\d+)\b", norm)
+    if rev_m:
+        best += int(rev_m.group(1))
     return best
 
 def check_aabb_clashes(boxes: list, tol: float = 0.0002):
